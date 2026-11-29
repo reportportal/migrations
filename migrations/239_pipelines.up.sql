@@ -1,4 +1,3 @@
--- ---- part of the former 239_pipeline_and_tms_quality ----
 -- ============================================================================
 -- PIPELINE DOMAIN (core.aifactory) — generic pipeline -> iteration -> stage (tree) -> result,
 -- independent of launch/test_item. See EPMRPP-118192.
@@ -51,7 +50,6 @@ CREATE TABLE IF NOT EXISTS pipeline_iteration (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS unq_pipeline_iteration_number ON pipeline_iteration (pipeline_id, iteration_number);
-CREATE INDEX IF NOT EXISTS idx_pipeline_iteration_pipeline_id ON pipeline_iteration (pipeline_id);
 CREATE UNIQUE INDEX IF NOT EXISTS unq_pipeline_iteration_idempotency_key
     ON pipeline_iteration (pipeline_id, idempotency_key)
     WHERE idempotency_key IS NOT NULL;
@@ -103,7 +101,8 @@ CREATE TABLE IF NOT EXISTS pipeline_stage (
     last_retried_by          BIGINT
 );
 
-CREATE INDEX IF NOT EXISTS idx_pipeline_stage_iteration_id ON pipeline_stage (iteration_id);
+-- a stage key names one stage of an iteration, e.g. "grade"; reports find the stage by (iteration, key).
+CREATE UNIQUE INDEX IF NOT EXISTS unq_pipeline_stage_iteration_stage_key ON pipeline_stage (iteration_id, stage_key);
 CREATE INDEX IF NOT EXISTS idx_pipeline_stage_parent_stage_id ON pipeline_stage (parent_stage_id);
 CREATE INDEX IF NOT EXISTS idx_pipeline_stage_path ON pipeline_stage USING GIST (path);
 
@@ -134,7 +133,8 @@ CREATE TABLE IF NOT EXISTS pipeline_stage_test_case (
     test_case_id BIGINT NOT NULL REFERENCES tms_test_case (id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_pipeline_stage_test_case_stage_id ON pipeline_stage_test_case (stage_id);
+-- a test case is linked to a stage once, however many times the stage reports it.
+CREATE UNIQUE INDEX IF NOT EXISTS unq_pipeline_stage_test_case ON pipeline_stage_test_case (stage_id, test_case_id);
 CREATE INDEX IF NOT EXISTS idx_pipeline_stage_test_case_test_case_id ON pipeline_stage_test_case (test_case_id);
 
 -- CI-trigger integration types (group 'AUTOMATION', added by migration 238).
@@ -215,7 +215,9 @@ CREATE TABLE IF NOT EXISTS tms_test_case_quality_score (
     pipeline_iteration_id BIGINT
 );
 
-CREATE INDEX IF NOT EXISTS idx_tms_test_case_quality_score_version_id ON tms_test_case_quality_score (test_case_version_id);
+-- one score per criterion per version: the overall score is the sum of these rows, so a duplicate would inflate it.
+CREATE UNIQUE INDEX IF NOT EXISTS unq_tms_test_case_quality_score_version_criterion
+    ON tms_test_case_quality_score (test_case_version_id, criterion_id);
 
 CREATE TABLE IF NOT EXISTS tms_test_case_generation_metadata (
     id                    BIGSERIAL PRIMARY KEY,
@@ -229,7 +231,6 @@ CREATE TABLE IF NOT EXISTS tms_test_case_generation_metadata (
 
 CREATE UNIQUE INDEX IF NOT EXISTS unq_tms_test_case_generation_metadata_version ON tms_test_case_generation_metadata (test_case_version_id);
 
--- ---- part of the former 240_tms_fix_rounds ----
 -- ============================================================================
 -- TMS FIX ROUNDS (stories US-AI-FCTRY-011 and US-AI-FCTRY-012)
 --
@@ -297,7 +298,6 @@ ALTER TABLE tms_test_case_version
 ALTER TABLE tms_test_case
     ADD COLUMN IF NOT EXISTS modified_by_agent BOOLEAN NOT NULL DEFAULT FALSE;
 
--- ---- part of the former 241_pipeline_iteration_summary ----
 -- ============================================================================
 -- PIPELINE ITERATION: summary, description and details
 --
@@ -315,7 +315,6 @@ ALTER TABLE pipeline_iteration
     ADD COLUMN IF NOT EXISTS description TEXT,
     ADD COLUMN IF NOT EXISTS details     TEXT;
 
--- ---- part of the former 242_pipeline_stage_trace ----
 -- ============================================================================
 -- PIPELINE STAGE TRACE: what the agent of a stage attempt was given, how it reasoned, which tools it
 -- called and what it returned (US-AI-FCTRY-021, "Open trace").
@@ -358,7 +357,6 @@ CREATE TABLE IF NOT EXISTS pipeline_stage_trace_event (
     CONSTRAINT unq_pipeline_stage_trace_event UNIQUE (iteration_id, stage_key, attempt, seq)
 );
 
--- ---- part of the former 243_pipeline_stage_trace_event_unit_key ----
 -- ============================================================================
 -- PIPELINE STAGE TRACE EVENT: unit_key
 --
@@ -372,7 +370,6 @@ CREATE TABLE IF NOT EXISTS pipeline_stage_trace_event (
 ALTER TABLE pipeline_stage_trace_event
     ADD COLUMN IF NOT EXISTS unit_key VARCHAR(256) NULL;
 
--- ---- part of the former 244_tms_automation_runs ----
 -- ============================================================================
 -- TMS AUTOMATION RUNS (stories US-AI-FCTRY-015 and US-AI-FCTRY-016)
 --
@@ -406,7 +403,6 @@ CREATE TABLE IF NOT EXISTS tms_test_case_automation_run (
 CREATE INDEX IF NOT EXISTS idx_tms_test_case_automation_run_case ON tms_test_case_automation_run (test_case_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_tms_test_case_automation_run_iteration ON tms_test_case_automation_run (iteration_id);
 
--- ---- part of the former 245_tms_test_case_made_ready_by ----
 -- ============================================================================
 -- TMS TEST CASE "MADE READY BY" (stories US-AI-FCTRY-005, -007, -013)
 --
