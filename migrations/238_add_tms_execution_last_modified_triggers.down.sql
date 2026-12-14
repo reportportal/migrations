@@ -1,0 +1,5 @@
+DROP TRIGGER IF EXISTS trg_update_test_item_last_modified_on_tms_test_case_execution_comment ON tms_test_case_execution_comment;
+DROP FUNCTION IF EXISTS update_last_modified_from_tms_test_case_execution_comment();
+
+DROP TRIGGER IF EXISTS trg_update_test_item_last_modified_on_tms_test_case_execution ON tms_test_case_execution;
+DROP FUNCTION IF EXISTS update_last_modified_from_tms_test_case_execution();
